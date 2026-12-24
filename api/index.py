@@ -51,12 +51,15 @@ def _alexa_response(
 
 
 async def _ask_gemini(question: str) -> str:
-    if not GEMINI_API_KEY:
-        return "Falta configurar la variable GEMINI_API_KEY en Vercel."
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    model = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip()
+
+    if not api_key:
+        return "Error de configuracion: falta GEMINI_API_KEY en Vercel."
 
     url = (
         f"https://generativelanguage.googleapis.com/v1beta/models/"
-        f"{GEMINI_MODEL}:generateContent"
+        f"{model}:generateContent"
     )
     payload = {
         "systemInstruction": {
@@ -78,19 +81,23 @@ async def _ask_gemini(question: str) -> str:
         async with httpx.AsyncClient(timeout=6.5) as client:
             resp = await client.post(
                 url,
-                params={"key": GEMINI_API_KEY},
+                params={"key": api_key},
                 json=payload,
             )
             resp.raise_for_status()
             data = resp.json()
     except httpx.TimeoutException:
-        return "Gemini tardó demasiado en responder. Intenta con una pregunta más corta."
-    except httpx.HTTPError:
-        return "Hubo un error al consultar a Gemini. Revisa tu clave o el modelo."
+        return "Error de tiempo de espera: Gemini tardo mas de 6.5 segundos."
+    except httpx.HTTPStatusError as e:
+        detail = _clean_for_speech(e.response.text)[:180]
+        return f"Error HTTP {e.response.status_code} de Gemini: {detail}"
+    except httpx.HTTPError as e:
+        detail = _clean_for_speech(str(e))[:160]
+        return f"Error de red hacia Gemini: {detail}"
 
     candidates = data.get("candidates") or []
     if not candidates:
-        return "No recibí respuesta de Gemini."
+        return "Gemini devolvio 200 pero sin candidatos en la respuesta."
 
     parts = ((candidates[0].get("content") or {}).get("parts")) or []
     raw_text = " ".join(
