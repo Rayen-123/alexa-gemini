@@ -33,12 +33,15 @@ def procesar(evento):
     if intent.get("name") in ("AMAZON.StopIntent", "AMAZON.CancelIntent"):
         return hablar("Adiós.", True)
 
+    prefijos = {"PreguntaIntent": "", "QueIntent": "qué ", "ComoIntent": "cómo ",
+                "PorQueIntent": "por qué ", "QuienIntent": "quién "}
+    nombre = intent.get("name")
     consulta = intent.get("slots", {}).get("consulta", {}).get("value")
-    if intent.get("name") != "PreguntaIntent" or not consulta:
-        return hablar("Di pregunta, seguido de tu duda.")
+    if nombre not in prefijos or not consulta:
+        return hablar("Empieza con qué, cómo, por qué, quién o pregunta.")
 
     try:
-        return hablar(preguntar(consulta))
+        return hablar(preguntar(prefijos[nombre] + consulta))
     except Exception as e:
         print("Error Gemini:", repr(e))
         return hablar("No pude consultar a Gemini. Intenta otra vez.")
